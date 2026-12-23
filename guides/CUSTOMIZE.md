@@ -159,7 +159,8 @@ Update `.github/workflows/publish-npm.yml`:
   `scripts/project-config-utils.js#packageDetails`.
 - Review branch triggers before enabling publishing. The current workflow publishes only for push
   events after tests pass.
-- Add the new repository's `NPM_TOKEN` secret before npm publishing.
+- Configure npm trusted publishing for the target package and GitHub workflow.
+- Keep `id-token: write` for npm trusted publishing and `GITHUB_TOKEN` for GitHub Packages.
 - Keep `contents: write` when the workflow creates release tags.
 - Keep `packages: write` for GitHub Packages.
 - Keep `github.repository_owner` for the GitHub Packages scope.
@@ -251,6 +252,6 @@ when testing a renamed worker or cache.
 - [ ] Canonical URLs, sitemap, robots file, favicon, and social metadata are correct.
 - [ ] Manifest identity, icons, worker scope, cache prefix, and theme storage key are unique.
 - [ ] GitHub workflow triggers and permissions were reviewed.
-- [ ] `NPM_TOKEN` is configured only as a repository secret.
+- [ ] npm trusted publishing is configured for the target package and workflow.
 - [ ] `npm run preview`, `npm pack --dry-run`, and the local Pages preview pass.
 - [ ] No old template identity or sample API remains unintentionally.

@@ -28,6 +28,7 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const siteOrigin = new URL(projectConfig.site.url).origin;
+const currentVersion = "fedcba0987654321";
 const projectUrl = (relative = "") =>
   new URL(relative, projectConfig.site.url).href;
 
@@ -53,8 +54,9 @@ function evaluateWorker({ discoveredApiAssets = [] } = {}) {
       return true;
     }),
     keys: jest.fn(async () => [
-      `${projectConfig.pwa.cachePrefix}old`,
-      `${projectConfig.pwa.cachePrefix}test-version`,
+      `${projectConfig.pwa.cachePrefix}1234567890abcdef`,
+      `${projectConfig.pwa.cachePrefix}other-site-1234567890abcdef`,
+      `${projectConfig.pwa.cachePrefix}${currentVersion}`,
       "unrelated-cache",
     ]),
     match: jest.fn(),
@@ -67,10 +69,11 @@ function evaluateWorker({ discoveredApiAssets = [] } = {}) {
   };
   const source = renderServiceWorker(
     readFileSync(path.join(root, "site", "service-worker.js"), "utf8"),
-    "test-version",
+    currentVersion,
     discoveredApiAssets,
   );
   vm.runInNewContext(source, {
+    Response,
     URL,
     caches,
     fetch,
@@ -261,7 +264,7 @@ test("activation removes only obsolete project caches", async () => {
   await activation;
   expect(caches.delete).toHaveBeenCalledTimes(1);
   expect(caches.delete).toHaveBeenCalledWith(
-    `${projectConfig.pwa.cachePrefix}old`,
+    `${projectConfig.pwa.cachePrefix}1234567890abcdef`,
   );
   expect(self.clients.claim).toHaveBeenCalledTimes(1);
 });
@@ -426,8 +429,104 @@ test("failed app-shell precaching aborts installation and removes partial cache"
 
   await expect(installation).rejects.toThrow("Network unavailable");
   expect(caches.delete).toHaveBeenCalledWith(
-    `${projectConfig.pwa.cachePrefix}test-version`,
+    `${projectConfig.pwa.cachePrefix}${currentVersion}`,
   );
+});
+
+function navigate(listeners, route) {
+  let response;
+  listeners.fetch({
+    request: {
+      destination: "document",
+      method: "GET",
+      mode: "navigate",
+      url: projectUrl(route),
+    },
+    respondWith: (promise) => (response = promise),
+  });
+  return response;
+}
+
+test.each([
+  ["playground/?theme=dark", "playground/"],
+  ["api/index.html?theme=light", "api/"],
+  ["api/functions/reindex.html?theme=dark", "api/functions/reindex.html"],
+])(
+  "offline navigation to %s prefers the matching page over home",
+  async (route, page) => {
+    const { fetch, listeners, runtimeCache } = evaluateWorker();
+    fetch.mockRejectedValue(new Error("Offline"));
+    runtimeCache.match.mockImplementation(async (key) => {
+      if (key === projectConfig.site.basePath + page) return { page };
+      if (key === projectConfig.site.basePath) return { page: "home" };
+    });
+    await expect(navigate(listeners, route)).resolves.toEqual({ page });
+  },
+);
+
+test.each([
+  ["playground", "playground/"],
+  ["api", "api/"],
+  ["api/functions/uncached.html", ""],
+])(
+  "offline %s redirects to the correct base for relative links",
+  async (route, target) => {
+    const { fetch, listeners, runtimeCache } = evaluateWorker();
+    fetch.mockRejectedValue(new Error("Offline"));
+    runtimeCache.match.mockImplementation((key) =>
+      key === projectConfig.site.basePath ? { page: "home" } : undefined,
+    );
+    const query = `?${projectConfig.site.theme.storageKey}=dark`;
+    const redirect = await navigate(listeners, route + query);
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("location")).toBe(projectUrl(target + query));
+  },
+);
+
+test("a TypeDoc page visited with a query is available offline without it", async () => {
+  const { fetch, listeners, runtimeCache } = evaluateWorker();
+  const entries = new Map();
+  const key = (request) =>
+    typeof request === "string" ? projectUrl(request) : request.url;
+  runtimeCache.put.mockImplementation((request, response) =>
+    entries.set(key(request), response),
+  );
+  runtimeCache.match.mockImplementation((request) => entries.get(key(request)));
+  const page = "api/functions/createGreeting.html";
+  fetch.mockResolvedValueOnce(new Response("Function createGreeting"));
+  await navigate(
+    listeners,
+    `${page}?${projectConfig.site.theme.storageKey}=dark`,
+  );
+  fetch.mockRejectedValue(new Error("Offline"));
+  const offline = await navigate(listeners, page);
+  expect(await offline.text()).toBe("Function createGreeting");
+});
+
+test("opening a versioned asset directly keeps its full cache key", async () => {
+  const { fetch, listeners, runtimeCache } = evaluateWorker();
+  const asset = "assets/shared.js?v=2";
+  fetch.mockResolvedValue(new Response("script"));
+  await navigate(listeners, asset);
+  expect(runtimeCache.put.mock.calls[0][0].url).toBe(projectUrl(asset));
+});
+
+test("offline requests can use the precached manifest", async () => {
+  const { fetch, listeners, runtimeCache } = evaluateWorker();
+  fetch.mockRejectedValue(new Error("Offline"));
+  const manifest = { source: "manifest" };
+  runtimeCache.match.mockResolvedValue(manifest);
+  let response;
+  listeners.fetch({
+    request: {
+      destination: "manifest",
+      method: "GET",
+      mode: "cors",
+      url: projectUrl("manifest.webmanifest"),
+    },
+    respondWith: (promise) => (response = promise),
+  });
+  await expect(response).resolves.toBe(manifest);
 });
 
 test("offline responses come only from the current project cache", async () => {

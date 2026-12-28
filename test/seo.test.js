@@ -9,6 +9,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import {
+  apiPageUrl,
   buildPages,
   fingerprintPages,
   normalizeHeadingOrder,
@@ -49,6 +50,14 @@ function expectNavigationLabel(html, label) {
 
   expect(html).toMatch(new RegExp(`>\\s*${escapedLabel}\\s*</a>`));
 }
+
+test("API canonicals strip only a complete index.html segment", () => {
+  expect(apiPageUrl("index.html")).toBe(pages.api.url);
+  expect(apiPageUrl("functions/index.html")).toBe(`${pages.api.url}functions/`);
+  expect(apiPageUrl("functions/reindex.html")).toBe(
+    `${pages.api.url}functions/reindex.html`,
+  );
+});
 
 test("site navigation and hero styling follow the shared template convention", () => {
   const homeHtml = readFileSync(

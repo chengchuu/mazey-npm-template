@@ -49,14 +49,12 @@ function statusAnnouncer(documentRef: Document): (message: string) => void {
     regions.forEach((region) => (region.textContent = message));
 }
 
-export function isStandaloneMode(
-  windowRef: Window,
-  navigatorRef: NavigatorWithStandalone,
-): boolean {
-  return (
-    windowRef.matchMedia("(display-mode: standalone)").matches ||
-    navigatorRef.standalone === true
-  );
+function standaloneMedia(windowRef: Window): MediaQueryList | null {
+  try {
+    return windowRef.matchMedia("(display-mode: standalone)");
+  } catch {
+    return null;
+  }
 }
 
 export function shouldRegisterSiteServiceWorker(
@@ -92,7 +90,9 @@ export function initializeInstallExperience(
     documentRef.querySelectorAll<HTMLElement>("[data-pwa-install-help]"),
   );
   const announce = statusAnnouncer(documentRef);
-  const displayMode = windowRef.matchMedia("(display-mode: standalone)");
+  const displayMode = standaloneMedia(windowRef);
+  const isStandalone = () =>
+    displayMode?.matches || navigatorRef.standalone === true;
   let deferredPrompt: BeforeInstallPromptEvent | null = null;
 
   const setInstallButtonsHidden = (hidden: boolean) => {
@@ -112,10 +112,12 @@ export function initializeInstallExperience(
   };
 
   const handlePromptAvailable = (event: Event) => {
-    if (isStandaloneMode(windowRef, navigatorRef)) return;
+    if (!installButtons.length || isStandalone()) return;
     const promptEvent = event as BeforeInstallPromptEvent;
     promptEvent.preventDefault();
     deferredPrompt = promptEvent;
+    announce("");
+    setHidden(installHelp, false);
     installButtons.forEach((button) => {
       button.disabled = false;
     });
@@ -125,26 +127,25 @@ export function initializeInstallExperience(
   const handleInstall = async () => {
     if (!deferredPrompt) return;
     const promptEvent = deferredPrompt;
-    deferredPrompt = null;
     installButtons.forEach((button) => (button.disabled = true));
 
+    let message: string;
     try {
       await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
-      if (choice.outcome === "accepted") {
-        announce("The app installation was accepted.");
-      } else {
-        announce(
-          "Installation was dismissed. You can still use your browser's install menu later.",
-        );
-      }
+      message =
+        choice.outcome === "accepted"
+          ? "The app installation was accepted."
+          : "Installation was dismissed. You can still use your browser's install menu later.";
     } catch {
-      announce(
-        "The browser could not open its installation prompt. Use the browser's install menu instead.",
-      );
-    } finally {
-      setInstallButtonsHidden(true);
+      message =
+        "The browser could not open its installation prompt. Use the browser's install menu instead.";
     }
+    // Installation or a newer prompt may have superseded this choice.
+    if (deferredPrompt !== promptEvent) return;
+    deferredPrompt = null;
+    setInstallButtonsHidden(true);
+    announce(message);
   };
 
   const handleInstalled = () => {
@@ -152,27 +153,27 @@ export function initializeInstallExperience(
     announce(`${appName} was installed.`);
   };
   const handleDisplayMode = () => {
-    if (isStandaloneMode(windowRef, navigatorRef)) showInstalledState();
+    if (isStandalone()) showInstalledState();
   };
 
-  if (isStandaloneMode(windowRef, navigatorRef)) showInstalledState();
+  handleDisplayMode();
   installButtons.forEach((button) =>
     button.addEventListener("click", handleInstall),
   );
   windowRef.addEventListener("beforeinstallprompt", handlePromptAvailable);
   windowRef.addEventListener("appinstalled", handleInstalled);
-  const removeDisplayModeListener = listenForMediaChanges(
-    displayMode,
-    handleDisplayMode,
-  );
+  const removeDisplayModeListener = displayMode
+    ? listenForMediaChanges(displayMode, handleDisplayMode)
+    : null;
 
   return () => {
+    deferredPrompt = null;
     installButtons.forEach((button) =>
       button.removeEventListener("click", handleInstall),
     );
     windowRef.removeEventListener("beforeinstallprompt", handlePromptAvailable);
     windowRef.removeEventListener("appinstalled", handleInstalled);
-    removeDisplayModeListener();
+    removeDisplayModeListener?.();
   };
 }
 

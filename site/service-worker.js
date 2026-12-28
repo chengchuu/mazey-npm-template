@@ -1,4 +1,4 @@
-/* global self, caches, fetch, URL */
+/* global self, caches, fetch, Response, URL */
 
 const PROJECT_BASE = "__PWA_PROJECT_BASE__";
 const CACHE_PREFIX = "__PWA_CACHE_PREFIX__";
@@ -76,16 +76,27 @@ async function matchCurrentCache(request) {
 }
 
 async function networkFirst(request) {
+  // Static pages share their HTML across query preferences and index aliases.
+  const navigation = request.mode === "navigate" ? new URL(request.url) : null;
+  const cacheKey =
+    navigation && /(?:\/|\.html)$/.test(navigation.pathname)
+      ? navigation.pathname.replace(/\/index\.html$/, "/")
+      : request;
   try {
     const response = await fetch(request);
-    await cacheResponse(request, response);
+    await cacheResponse(cacheKey, response);
     return response;
   } catch (error) {
-    const cached = await matchCurrentCache(request);
+    if (navigation && APP_SHELL_PATHS.has(navigation.pathname + "/")) {
+      navigation.pathname += "/";
+      return Response.redirect(navigation);
+    }
+    const cached = await matchCurrentCache(cacheKey);
     if (cached) return cached;
-    if (request.mode === "navigate") {
-      const home = await matchCurrentCache(PROJECT_BASE);
-      if (home) return home;
+    if (navigation && cacheKey !== PROJECT_BASE) {
+      // Home uses relative links, so it must load at the project root.
+      navigation.pathname = PROJECT_BASE;
+      return Response.redirect(navigation);
     }
     throw error;
   }
@@ -128,7 +139,10 @@ self.addEventListener("activate", (event) => {
         Promise.all(
           names
             .filter(
-              (name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME,
+              (name) =>
+                name !== CACHE_NAME &&
+                name.startsWith(CACHE_PREFIX) &&
+                /^[a-f0-9]{16}$/.test(name.slice(CACHE_PREFIX.length)),
             )
             .map((name) => caches.delete(name)),
         ),
@@ -143,7 +157,9 @@ self.addEventListener("fetch", (event) => {
 
   const isDocument =
     request.mode === "navigate" || request.destination === "document";
-  const needsFreshness = ["script", "style"].includes(request.destination);
+  const needsFreshness = ["script", "style", "manifest"].includes(
+    request.destination,
+  );
   const isCacheFirstAsset = ["font", "image"].includes(request.destination);
 
   if (isDocument || needsFreshness) event.respondWith(networkFirst(request));

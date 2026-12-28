@@ -48,7 +48,7 @@ function themeToggleHtml() {
 function apiPageUrl(relativeFile) {
   const route = relativeFile
     .replaceAll(path.sep, "/")
-    .replace(/index\.html$/, "");
+    .replace(/(^|\/)index\.html$/, "$1");
   return new URL(route, pages.api.url).href;
 }
 

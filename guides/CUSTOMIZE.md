@@ -21,7 +21,7 @@ same string.
 | GitHub Pages base path      | `/mazey-npm-template/`                            | `/my-library/`                             |
 | GitHub Pages URL            | `https://chengchuu.github.io/mazey-npm-template/` | `https://my-account.github.io/my-library/` |
 | Display name                | `mazey-npm-template`                              | `My Library`                               |
-| PWA short name              | `mazey template`                                  | `My Library`                               |
+| PWA short name              | `npm Template`                                    | `My Library`                               |
 | Theme storage key           | `mazey-npm-template-theme`                        | `my-library-theme`                         |
 | Service-worker cache prefix | `mazey-npm-template-site-`                        | `my-library-site-`                         |
 
@@ -56,7 +56,7 @@ lockfile changes. Do not expose the package name or version as a hard-coded runt
 
 Then edit `project.config.js` for values that cannot be derived safely:
 
-- Replace the PWA short name in `const shortName = "mazey template";`. Keep it concise enough for
+- Replace the PWA short name in `const shortName = "npm Template";`. Keep it concise enough for
   installed-app labels; it does not need to match the npm package name exactly.
 - Light and dark backgrounds plus the coordinated light/dark primary interaction palette. Review
   base, hover, active, soft, and RGB values together and preserve readable contrast.
@@ -133,8 +133,8 @@ The public website is a GitHub Pages project site. Update all of these together:
 - `project.config.js` supplies branding, page metadata, theme colors, icon filenames, manifest
   settings, and all derived website/PWA URLs.
 - `site/index.html`, `examples/index.html`, and the React components under `examples/` contain
-  page-specific prose and API examples; identity, install commands, bundle names, theme values, and
-  update messages are injected automatically.
+  page-specific prose and API examples; identity, install commands, bundle names, and theme values
+  are injected automatically.
 - `site/service-worker.js` contains caching policy and build tokens. The Pages build replaces its
   project base, cache prefix, and cache version from central configuration.
 - `scripts/build-pages.js` generates `manifest.webmanifest`, `robots.txt`, and `sitemap.xml`, then
@@ -159,7 +159,8 @@ Update `.github/workflows/publish-npm.yml`:
   `scripts/project-config-utils.js#packageDetails`.
 - Review branch triggers before enabling publishing. The current workflow publishes only for push
   events after tests pass.
-- Add the new repository's `NPM_TOKEN` secret before npm publishing.
+- Configure npm trusted publishing for the target package and GitHub workflow.
+- Keep `id-token: write` for npm trusted publishing and `GITHUB_TOKEN` for GitHub Packages.
 - Keep `contents: write` when the workflow creates release tags.
 - Keep `packages: write` for GitHub Packages.
 - Keep `github.repository_owner` for the GitHub Packages scope.
@@ -236,8 +237,8 @@ npm run pwa:preview
 ```
 
 Open the project-prefixed homepage, playground, and API routes. Check navigation, favicon, theme,
-manifest, install behavior where supported, update UI, and service-worker scope. Clear old site data
-when testing a renamed worker or cache.
+manifest, install behavior where supported, and service-worker scope. Updates activate through the
+browser's normal lifecycle. Clear old site data when testing a renamed worker or cache.
 
 ## 10. Final Release Checklist
 
@@ -251,6 +252,6 @@ when testing a renamed worker or cache.
 - [ ] Canonical URLs, sitemap, robots file, favicon, and social metadata are correct.
 - [ ] Manifest identity, icons, worker scope, cache prefix, and theme storage key are unique.
 - [ ] GitHub workflow triggers and permissions were reviewed.
-- [ ] `NPM_TOKEN` is configured only as a repository secret.
+- [ ] npm trusted publishing is configured for the target package and workflow.
 - [ ] `npm run preview`, `npm pack --dry-run`, and the local Pages preview pass.
 - [ ] No old template identity or sample API remains unintentionally.

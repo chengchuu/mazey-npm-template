@@ -31,14 +31,19 @@ function send(response, status, message) {
 function resolveRequest(requestUrl) {
   try {
     const url = new URL(requestUrl, `http://${host}:${port}`);
+    if (url.pathname === basePath.slice(0, -1))
+      return { redirect: basePath + url.search };
     if (!url.pathname.startsWith(basePath)) return null;
     const relative = decodeURIComponent(url.pathname.slice(basePath.length));
     const candidate = path.resolve(docs, relative);
     if (candidate !== docs && !candidate.startsWith(`${docs}${path.sep}`))
       return null;
-    if (existsSync(candidate) && statSync(candidate).isDirectory())
-      return path.join(candidate, "index.html");
-    return candidate;
+    if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+      if (!url.pathname.endsWith("/"))
+        return { redirect: `${url.pathname}/${url.search}` };
+      return { file: path.join(candidate, "index.html") };
+    }
+    return { file: candidate };
   } catch {
     return null;
   }
@@ -49,7 +54,13 @@ const server = http.createServer((request, response) => {
     send(response, 405, "Method not allowed");
     return;
   }
-  const file = resolveRequest(request.url);
+  const target = resolveRequest(request.url);
+  if (target?.redirect) {
+    response.writeHead(308, { Location: target.redirect });
+    response.end();
+    return;
+  }
+  const file = target?.file;
   if (!file || !existsSync(file) || !statSync(file).isFile()) {
     send(response, 404, "Not found");
     return;

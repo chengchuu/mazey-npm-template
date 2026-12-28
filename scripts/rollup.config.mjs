@@ -81,6 +81,8 @@ const globalDtsConf = {
     {
       file: _resolve("../lib/global.d.ts"),
       format: "es",
+      // Rollup removes the empty export required by declare global.
+      footer: "export {};",
     },
   ],
   plugins: [dts()],

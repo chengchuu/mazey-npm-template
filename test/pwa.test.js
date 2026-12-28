@@ -3,7 +3,6 @@
 import { jest } from "@jest/globals";
 import {
   initializeInstallExperience,
-  isStandaloneMode,
   registerSiteServiceWorker,
   shouldRegisterSiteServiceWorker,
 } from "../site/pwa.ts";
@@ -112,6 +111,75 @@ test.each([
   },
 );
 
+test("pages without install controls leave the native prompt available", () => {
+  document.body.innerHTML = "<p data-pwa-status></p>";
+  installMatchMedia();
+  const cleanup = initializeInstallExperience(
+    document,
+    window,
+    navigator,
+    appName,
+  );
+  const event = installPrompt("accepted");
+  window.dispatchEvent(event);
+  cleanup();
+  expect(event.defaultPrevented).toBe(false);
+});
+
+test("install help works without matchMedia and respects iOS standalone mode", () => {
+  renderInstallControls();
+  const windowRef = new EventTarget();
+  const help = document.querySelector("[data-pwa-install-help]");
+  const cleanup = initializeInstallExperience(
+    document,
+    windowRef,
+    navigator,
+    appName,
+  );
+  expect(help.hidden).toBe(false);
+  cleanup();
+  const standaloneCleanup = initializeInstallExperience(
+    document,
+    windowRef,
+    { standalone: true },
+    appName,
+  );
+  expect(help.hidden).toBe(true);
+  standaloneCleanup();
+});
+
+test("a completed prompt cannot overwrite appinstalled or hide a new prompt", async () => {
+  renderInstallControls();
+  installMatchMedia();
+  const cleanup = initializeInstallExperience(
+    document,
+    window,
+    navigator,
+    appName,
+  );
+  const button = document.querySelector("[data-pwa-install]");
+  window.dispatchEvent(installPrompt("accepted"));
+  button.click();
+  window.dispatchEvent(new Event("appinstalled"));
+  await settle();
+  expect(document.querySelector("[data-pwa-status]").textContent).toBe(
+    `${appName} was installed.`,
+  );
+
+  window.dispatchEvent(installPrompt("dismissed"));
+  expect(document.querySelector("[data-pwa-status]").textContent).toBe("");
+  button.click();
+  const next = installPrompt("accepted");
+  window.dispatchEvent(next);
+  await settle();
+  expect(document.querySelector("[data-pwa-install-help]").hidden).toBe(false);
+  expect(button.hidden).toBe(false);
+  button.click();
+  expect(next.prompt).toHaveBeenCalledTimes(1);
+  await settle();
+  cleanup();
+});
+
 test("fallback help remains when no custom install event is available", () => {
   renderInstallControls();
   installMatchMedia(false);
@@ -135,7 +203,6 @@ test("standalone mode and appinstalled hide installation controls", () => {
     navigator,
     appName,
   );
-  expect(isStandaloneMode(window, navigator)).toBe(true);
   expect(document.querySelector("[data-pwa-install-help]").hidden).toBe(true);
   cleanup();
 

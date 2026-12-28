@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import path, { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deepFreeze } from "mazey";
 import pkg from "../package.json" with { type: "json" };
@@ -13,6 +14,32 @@ import {
 import webpackConfig from "../scripts/webpack.config.dev.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+test("npm publication uses trusted publishing while GitHub Packages retains its token", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/publish-npm.yml", import.meta.url),
+    "utf8",
+  );
+  const [validation, publish] = workflow.split("\n  publish:");
+  expect(publish).toBeDefined();
+  const [npmSteps, githubSteps] = publish.split(
+    "      - name: Configure .npmrc for GitHub Packages",
+  );
+
+  expect(validation).toContain("npm install --global npm@11.18.0");
+  expect(validation).not.toContain("id-token: write");
+  expect(npmSteps).toContain("npm install --global npm@11.18.0");
+  expect(npmSteps).toMatch(
+    /permissions:\s*\n\s+contents: write\s*\n\s+packages: write\s*\n\s+id-token: write/,
+  );
+  expect(npmSteps).toContain("npm publish --access public");
+  expect(npmSteps).not.toMatch(/NODE_AUTH_TOKEN|NPM_TOKEN/);
+  expect(githubSteps).toContain("NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
+  expect(githubSteps).toContain(
+    "npm publish --registry=https://npm.pkg.github.com/",
+  );
+  expect(githubSteps).toContain('git push origin "v$VERSION"');
+});
 
 test("project configuration derives package and deployment identity", () => {
   expect(projectConfig.package.name).toBe(pkg.name);

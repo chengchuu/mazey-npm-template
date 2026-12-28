@@ -342,6 +342,8 @@ to the repository owner, restore modified files, and create a version tag.
 
 - Keep `contents: write` for pushing release tags.
 - Keep `packages: write` for GitHub Packages publishing.
+- Use npm 11.18.0 and grant `id-token: write` to the publish job for npm trusted publishing.
+- Keep `GITHUB_TOKEN` authentication for GitHub Packages separate from npm trusted publishing.
 - Use `github.repository_owner` for the package scope; `github.actor` may be a bot or contributor.
 - Keep the GitHub Packages name derived through `scripts/project-config-utils.js`; do not add a
   duplicate workflow constant or load website configuration during package publishing.

@@ -5,8 +5,8 @@ export {};
 
 declare global {
   interface PerformanceEntry {
-    readonly processingStart?: DOMHighResTimeStamp;
-    readonly processingEnd?: DOMHighResTimeStamp;
+    readonly processingStart?: number;
+    readonly processingEnd?: number;
     readonly value?: number;
   }
 
@@ -22,7 +22,6 @@ declare global {
   }
 
   interface ErrorEvent {
-    type?: string;
     time?: number;
     readonly message: string;
     readonly filename: string;
